@@ -233,7 +233,8 @@ function load(){
 }
 var S=load()||fresh();
 var UI={sel:null,sheet:null,edit:null,sub:{out:null,inn:null},drag:null,confirm:false};
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){saveLocal();schedulePush()}
 function P(id){return S.players.find(function(p){return p.id===id})}
 function onPitch(){var o={};S.slots.forEach(function(s){if(s.pid)o[s.pid]=1});return o}
 function bench(){var o=onPitch();return S.players.filter(function(p){return!o[p.id]})}
@@ -275,7 +276,7 @@ var ICON={
 };
 function renderMain(){
   $('#teamName').textContent=S.teamName||'Mon équipe';
-  $('#meta').textContent=S.format+' joueurs'+(S.custom?' · placement libre':'');
+  $('#meta').textContent=S.format+' joueurs'+(S.custom?' · placement libre':'')+syncLabel();
   $('#chip').textContent=S.formation;
   $('#tokens').innerHTML=S.slots.map(function(s,i){
     var p=s.pid&&P(s.pid),sel=UI.sel&&UI.sel.k==='slot'&&UI.sel.i===i,st='left:'+s.x*100+'%;top:'+s.y*100+'%';
@@ -289,12 +290,13 @@ function renderMain(){
     return'<button class="bc'+(sel?' sel':'')+'" data-act="bench" data-id="'+p.id+'">'+jersey(kitOf(p),p.num)+'<b>'+esc(p.label)+'</b></button>';
   }).join(''):'<div class="emptynote">Tout l\'effectif est sur le terrain.</div>';
   renderBar();
-  $('#nav').innerHTML=
+  $('#nav').innerHTML=!canEdit()?nb('squad',ICON.squad,'Effectif')+nb('share',ICON.share,'Partager'):
    nb('form',ICON.form,'Dispositif')+nb('squad',ICON.squad,'Effectif')+nb('subs',ICON.subs,'Changer')+
    nb('fmt','<span class="fnum">'+S.format+'</span>','Format')+nb('kit',ICON.kit,'Maillot')+nb('share',ICON.share,'Partager');
 }
 function nb(s,ic,l){return'<button data-act="open" data-s="'+s+'" aria-label="'+l+'">'+ic+'<span class="l">'+l+'</span></button>'}
 function renderBar(){
+  if(!canEdit()){$('#bar').innerHTML='<div class="hint">Mode lecture : la compo se met à jour toute seule quand l\'entraîneur la change.</div>';return}
   var s=UI.sel,h;
   if(!s)h='<div class="hint">Glisse un maillot pour le placer sur le terrain. Touche un joueur puis un remplaçant pour les échanger.</div>';
   else if(s.k==='bench'){var p=P(s.id);h='<div class="who">'+esc(p.label)+' · n°'+esc(p.num)+'<small>Touche un joueur du terrain ou une place vide pour le faire entrer.</small></div><div class="btnrow"><button class="btn" data-act="edit" data-id="'+p.id+'">Modifier</button><button class="btn" data-act="selclear">Annuler</button></div>'}
@@ -315,10 +317,10 @@ function renderSheet(){
     h=sh('Nombre de joueurs')+'<div class="grid g3">'+[11,10,9,8,7,6,5,4,3].map(function(k){return'<button class="gb big" data-act="fmt" data-v="'+k+'" aria-pressed="'+(k===S.format)+'">'+k+'<small>'+(k===11?'Classique':k+' contre '+k)+'</small></button>'}).join('')+'</div><p class="note">Si le format baisse, les joueurs en trop passent sur le banc.</p>';
   }else if(n==='squad'){
     var on=onPitch();
-    h=sh('Effectif · '+S.players.length)+'<button class="btn pri" style="width:100%;padding:12px" data-act="new">+ Ajouter un joueur</button><div class="list">'+S.players.map(function(p){
+    h=sh('Effectif · '+S.players.length)+(canEdit()?'<button class="btn pri" style="width:100%;padding:12px" data-act="new">+ Ajouter un joueur</button>':'')+'<div class="list">'+S.players.map(function(p){
       var t=!!on[p.id];
-      return'<div class="row"><button class="rowmain" data-act="edit" data-id="'+p.id+'">'+jersey(kitOf(p),p.num)+'<span class="n">'+esc(p.num)+'</span><span class="t"><b>'+esc(p.name)+'</b><i>'+esc(p.pos||'—')+(p.foot&&p.foot!=='—'?' · pied '+esc(p.foot.toLowerCase()):'')+'</i></span></button>'+
-        '<button class="mini'+(t?' on':'')+'" data-act="'+(t?'tb':'tp')+'" data-id="'+p.id+'">'+(t?'Terrain':'Banc')+'</button></div>';
+      return'<div class="row"><button class="rowmain" data-act="'+(canEdit()?'edit':'none')+'" data-id="'+p.id+'">'+jersey(kitOf(p),p.num)+'<span class="n">'+esc(p.num)+'</span><span class="t"><b>'+esc(p.name)+'</b><i>'+esc(p.pos||'—')+(p.foot&&p.foot!=='—'?' · pied '+esc(p.foot.toLowerCase()):'')+'</i></span></button>'+
+        (canEdit()?'<button class="mini'+(t?' on':'')+'" data-act="'+(t?'tb':'tp')+'" data-id="'+p.id+'">'+(t?'Terrain':'Banc')+'</button>':'<span class="mini'+(t?' on':'')+'" style="display:grid;place-items:center">'+(t?'Terrain':'Banc')+'</span>')+'</div>';
     }).join('')+'</div><p class="note">Touche le bouton à droite pour envoyer un joueur sur le terrain ou au banc.</p>';
   }else if(n==='edit'){
     h=editHTML();
@@ -333,9 +335,9 @@ function renderSheet(){
       '<div class="grp" style="margin:6px 0 0">Joueurs de champ</div><div class="prev"><span id="pvk">'+jersey(S.kit,10)+'</span>'+kitFields('k',S.kit)+'</div>'+
       '<div class="grp" style="margin:6px 0 0">Gardien</div><div class="prev"><span id="pvg">'+jersey(S.gk,1)+'</span>'+kitFields('g',S.gk)+'</div></div>'+
       '<p class="note">Les joueurs qui ont un maillot personnel gardent le leur.</p><div class="actions"><button class="btn" data-act="kitall">Appliquer à tous les joueurs</button></div>';
-  }else if(n==='share'){
+  }else if(n==='sync'){h=syncHTML();}else if(n==='share'){
     h=sh('Partager la compo')+shareHTML()+
-      '<div class="grp">Effectif</div><div class="actions" style="margin-top:0">'+(UI.confirm?'<button class="btn warn" data-act="resetok">Oui, tout réinitialiser</button><button class="btn" data-act="resetno">Non</button>':'<button class="btn" data-act="reset">Réinitialiser l\'effectif de départ</button>')+'</div>';
+      '<div class="grp">Équipe en direct</div><div class="actions" style="margin-top:0"><button class="btn" data-act="open" data-s="sync">Synchronisation · '+(SY?(SY.editor?'entraîneur':'lecture'):'désactivée')+'</button></div><div class="grp">Effectif</div><div class="actions" style="margin-top:0">'+(UI.confirm?'<button class="btn warn" data-act="resetok">Oui, tout réinitialiser</button><button class="btn" data-act="resetno">Non</button>':'<button class="btn" data-act="reset">Réinitialiser l\'effectif de départ</button>')+'</div>';
   }
   el.innerHTML=h;el.scrollTop=top;
 }
@@ -400,6 +402,7 @@ document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]');
   if(!t){if(e.target.id==='ov')close();return}
   var a=t.dataset.act,id=t.dataset.id;
+  if(!canEdit()&&(RO[a]||(a==='open'&&RO_OPEN[t.dataset.s]))){toast("Mode lecture : seul l'entraîneur peut modifier.");return}
   switch(a){
     case'open':UI.sheet=t.dataset.s;UI.confirm=false;if(UI.sheet==='subs')UI.sub={out:null,inn:null};$('#ov').hidden=false;renderSheet();$('#sheet').scrollTop=0;if(UI.sheet==='share')prepShare();break;
     case'close':close();break;
@@ -421,7 +424,7 @@ document.addEventListener('click',function(e){
     case'sub-go':putOnSlot(UI.sub.out,UI.sub.inn);UI.sub={out:null,inn:null};UI.sel=null;commit();toast('Remplacement effectué.');break;
     case'sub-clear':S.subs=[];commit();break;
     case'kitall':S.players.forEach(function(p){p.kit=null});commit();toast('Tous les joueurs ont le maillot de l\'équipe.');break;
-    case'copy':copyText();break;case'shareimg':shareImg();break;case'copyimg':copyImg();break;
+    case'copy':copyText();break;case'shareimg':shareImg();break;case'copyimg':copyImg();break;case'sync-on':syncOn(false);break;case'sync-edit':syncOn(true);break;case'sync-off':syncOff();break;case'sync-link':syncLink();break;case'sync-push':push();toast('Compo renvoyée à tous.');break;
     case'reset':UI.confirm=true;renderSheet();break;
     case'resetno':UI.confirm=false;renderSheet();break;
     case'resetok':S=fresh();UI.sel=null;UI.confirm=false;close();commit();toast('Effectif de départ rétabli.');break;
@@ -537,7 +540,7 @@ function copyImg(){
 var pitch=$('#pitch');
 pitch.addEventListener('contextmenu',function(e){e.preventDefault()});
 pitch.addEventListener('pointerdown',function(e){
-  var t=e.target.closest('.tk');if(!t)return;
+  var t=e.target.closest('.tk');if(!t||!canEdit())return;
   UI.drag={i:+t.dataset.i,t:t,x0:e.clientX,y0:e.clientY,moved:false,pid:e.pointerId};
   try{t.setPointerCapture(e.pointerId)}catch(x){}
 });
@@ -554,6 +557,109 @@ function endDrag(e,cancel){
 }
 pitch.addEventListener('pointerup',function(e){endDrag(e,false)});
 pitch.addEventListener('pointercancel',function(e){endDrag(e,true)});
+
+/* ---------- synchronisation d'équipe (Firebase Realtime Database, sans SDK) ---------- */
+var DEFAULT_DB='https://itm2-gforce-default-rtdb.europe-west1.firebasedatabase.app';
+var SKEY='compo-sync-v1';
+var RO={form:1,fmt:1,bench:1,tobench:1,edit:1,'new':1,save:1,del:1,delok:1,tp:1,tb:1,'sub-out':1,'sub-in':1,'sub-go':1,'sub-clear':1,kitall:1,reset:1,resetok:1};
+var RO_OPEN={form:1,fmt:1,subs:1,kit:1};
+var SY=null,NET={es:null,lastV:0,pin:null,status:'wait'},pushT;
+try{SY=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
+function isDbUrl(u){return /^(https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)|http:\/\/localhost:\d+)$/i.test(u)}
+function saveSync(){try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}}
+(function(){
+  var m=location.hash.match(/sync=([^&]+)/);
+  if(m){try{var u=decodeURIComponent(m[1]);if(isDbUrl(u)){if(!SY||SY.url!==u)SY={url:u,editor:false};saveSync()}history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  if(!SY&&DEFAULT_DB){SY={url:DEFAULT_DB,editor:false};saveSync()}
+})();
+function canEdit(){return !SY||SY.editor}
+function syncLabel(){return SY?(NET.status==='live'?' · en direct':NET.status==='offline'?' · hors ligne':' · connexion…')+(SY.editor?'':' · lecture'):''}
+function setStatus(x){NET.status=x;renderMain()}
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('')})}
+function schedulePush(){if(!SY||!SY.editor)return;clearTimeout(pushT);pushT=setTimeout(push,400)}
+function push(){
+  if(!SY||!SY.editor)return;
+  var v=Date.now();NET.lastV=v;
+  fetch(SY.url+'/compo.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({v:v,pin:NET.pin||null,state:S})})
+    .then(function(r){if(!r.ok)throw 0;setStatus('live')}).catch(function(){setStatus('offline')});
+}
+function applyRemote(doc){
+  if(!doc||!doc.state||!Array.isArray(doc.state.players)||!Array.isArray(doc.state.slots)||UI.drag)return;
+  NET.lastV=doc.v;if(doc.pin)NET.pin=doc.pin;
+  S=doc.state;S.subs=S.subs||[];
+  S.players.forEach(function(p){if(p.kit===undefined)p.kit=null});
+  S.slots.forEach(function(s){if(s.pid===undefined)s.pid=null});
+  if(UI.sel&&UI.sel.k==='slot'&&!S.slots[UI.sel.i])UI.sel=null;
+  saveLocal();renderMain();
+  if(UI.sheet&&['edit','kit','sync'].indexOf(UI.sheet)<0)renderSheet();
+}
+function connect(){
+  if(NET.es){NET.es.close();NET.es=null}
+  if(!SY||!window.EventSource)return;
+  var es=new EventSource(SY.url+'/compo.json');NET.es=es;
+  es.onopen=function(){setStatus('live')};
+  es.onerror=function(){setStatus('offline')};
+  function ev(e){
+    var d;try{d=JSON.parse(e.data)}catch(x){return}
+    if(!d)return;
+    if(d.path==='/'){
+      if(d.data===null||d.data===undefined){if(SY.editor)push();return}
+      if(d.data.v!==NET.lastV)applyRemote(d.data);
+    }else{
+      fetch(SY.url+'/compo.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(doc){if(doc&&doc.v!==NET.lastV)applyRemote(doc)}).catch(function(){});
+    }
+  }
+  es.addEventListener('put',ev);es.addEventListener('patch',ev);
+}
+function after(){UI.sheet='sync';renderSheet();renderMain()}
+function syncOn(ed){
+  var ue=document.getElementById('y-url'),ce=document.getElementById('y-code');
+  var url=SY?SY.url:(ue?ue.value:''),code=ce?ce.value.trim():'';
+  url=url.trim().replace(/\/+$/,'').replace(/\/compo\.json$/,'');
+  if(!isDbUrl(url)){toast("Adresse invalide : elle doit finir par firebaseio.com ou firebasedatabase.app.");return}
+  if(ed&&code.length<4){toast("Le code doit avoir au moins 4 caractères.");return}
+  fetch(url+'/compo.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(doc){
+    if(!doc){
+      if(!ed){toast("Rien en ligne pour l'instant : l'entraîneur doit d'abord se connecter.");return}
+      return sha(code).then(function(h){NET.pin=h;SY={url:url,editor:true};saveSync();NET.lastV=0;push();connect();toast("Équipe en direct activée.");after()});
+    }
+    if(!ed){SY={url:url,editor:false};saveSync();applyRemote(doc);connect();toast("Connecté en lecture.");after();return}
+    return sha(code).then(function(h){
+      if(h!==doc.pin){toast("Code incorrect.");return}
+      SY={url:url,editor:true};NET.pin=doc.pin;saveSync();applyRemote(doc);connect();toast("Mode entraîneur activé.");after();
+    });
+  }).catch(function(){toast("Connexion impossible : vérifie l'adresse et les règles de la base.")});
+}
+function syncOff(){
+  if(NET.es){NET.es.close();NET.es=null}
+  SY=null;try{localStorage.removeItem(SKEY)}catch(e){}
+  NET.status='wait';toast("Cet appareil n'est plus synchronisé.");after();
+}
+function syncLink(){
+  var el=document.getElementById('y-link');if(!el)return;
+  var fb=function(){el.focus();el.select();toast("Lien sélectionné : copie-le à la main.")};
+  try{navigator.clipboard.writeText(el.value).then(function(){toast("Lien copié.")},fb)}catch(e){fb()}
+}
+function syncHTML(){
+  var h=sh("Équipe en direct");
+  if(!SY){
+    h+='<p class="note" style="margin-top:0">Quand l\'entraîneur change la compo, tous les téléphones reliés la reçoivent tout de suite.</p><div class="f">'+
+      '<div><label for="y-url">Adresse de la base Firebase</label><input type="text" id="y-url" placeholder="https://mon-projet-default-rtdb.firebaseio.com" autocapitalize="off" autocomplete="off" spellcheck="false"></div>'+
+      '<div><label for="y-code">Code entraîneur (4 caractères ou plus)</label><input type="text" id="y-code" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>'+
+      '<div class="actions"><button class="btn pri" data-act="sync-edit">Me connecter comme entraîneur</button><button class="btn" data-act="sync-on">Lecture seule</button></div>'+
+      '<p class="note">La première fois, ton code est créé. Ensuite, utilise toujours le même.</p>';
+  }else{
+    var link=location.origin+location.pathname+'#sync='+encodeURIComponent(SY.url);
+    h+='<div class="prev" style="margin-bottom:12px"><span class="nm" style="font-size:15px;flex:0 0 auto;overflow:visible;max-width:none">'+(NET.status==='live'?'EN DIRECT':'HORS LIGNE')+'</span><span>'+(SY.editor?'Mode entraîneur : tes changements sont envoyés à tous.':'Mode lecture : tu reçois les changements de l\'entraîneur.')+'</span></div>'+
+      '<div class="f"><div><label for="y-link">Lien d\'équipe à envoyer</label><input type="text" id="y-link" readonly value="'+esc(link)+'"></div></div>'+
+      '<div class="actions"><button class="btn pri" data-act="sync-link">Copier le lien d\'équipe</button>'+(SY.editor?'<button class="btn" data-act="sync-push">Renvoyer ma compo</button>':'')+'</div>';
+    if(!SY.editor)h+='<div class="f" style="margin-top:14px"><div><label for="y-code">Code entraîneur</label><input type="text" id="y-code" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div><div class="actions"><button class="btn" data-act="sync-edit">Passer en mode entraîneur</button></div>';
+    h+='<div class="actions"><button class="btn warn" data-act="sync-off">Déconnecter cet appareil</button></div>';
+  }
+  return h;
+}
+window.addEventListener('online',function(){schedulePush()});
+if(SY)connect();
 
 /* pelouse rayée */
 (function(){var s='';for(var i=0;i<10;i++)s+='<rect x="0" y="'+i*10+'" width="68" height="10" fill="'+(i%2?'#43a63e':'#3a9836')+'"/>';$('#stripes').innerHTML=s})();

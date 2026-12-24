@@ -19,6 +19,10 @@ Application web installable pour composer l'équipe de football : terrain, dispo
 
 L'application marche ensuite sans connexion. Les polices Google ne se chargent qu'avec internet, sinon une police de remplacement est utilisée.
 
+## Compo en direct
+
+Pour relier tous les téléphones, suis `GUIDE-SYNCHRO.md`.
+
 ## Faire une mise à jour
 
 Remplace `index.html` sur GitHub, puis dans `sw.js` augmente le numéro de version (`compo-v2` devient `compo-v3`, puis v4, etc.). Sans ça, les téléphones peuvent garder l'ancienne version en mémoire.
