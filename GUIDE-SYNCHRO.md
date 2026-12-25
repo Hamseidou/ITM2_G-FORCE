@@ -1,18 +1,14 @@
-# Compo en direct : relier tous les téléphones
+# Compo en direct : connexion entraîneur par e-mail
 
-Quand tu changes la formation, un joueur ou un remplacement, tous les autres téléphones reçoivent le changement tout de suite. Toi, tu es l'entraîneur (tu modifies). Les autres sont en lecture seule.
+Quand tu changes la formation, un joueur ou un remplacement, tous les autres téléphones reçoivent le changement tout de suite. Toi, tu te connectes avec ton e-mail et ton mot de passe. Les autres sont en lecture seule, sans rien à taper.
 
-Il faut une petite base de données gratuite chez Google (Firebase). Compte environ 10 minutes, une seule fois.
+L'adresse de la base (itm2-gforce) et la clé API sont déjà dans l'application.
 
-> Cette version contient déjà l'adresse de ta base (itm2-gforce). Si tu as fait les étapes 1 et 3 ci-dessous, passe directement à l'étape 2.
+## À faire une seule fois dans Firebase (console.firebase.google.com, projet itm2-gforce)
 
-## 1. Créer la base Firebase
-
-1. Va sur **console.firebase.google.com** et connecte-toi avec ton compte Google.
-2. Clique sur **Créer un projet**, nomme-le par exemple `itm2-gforce`, désactive Google Analytics, puis **Créer**.
-3. Dans le menu de gauche, ouvre **Build** (ou « Créer »), puis **Realtime Database**, puis **Créer une base de données**.
-4. Choisis un emplacement (Belgique ou Europe), puis **Démarrer en mode verrouillé** et **Activer**.
-5. Ouvre l'onglet **Règles**, efface tout, colle ceci, puis clique sur **Publier** :
+1. **Authentication** > **Commencer** > onglet **Sign-in method** > **E-mail/Mot de passe** > activer le premier interrupteur > **Enregistrer**.
+2. **Authentication** > onglet **Users** > **Ajouter un utilisateur** : ton e-mail et un mot de passe (6 caractères ou plus).
+3. **Realtime Database** > onglet **Règles** : efface tout, colle ceci en remplaçant ton-email@gmail.com par l'e-mail du compte, en minuscules, puis **Publier** :
 
 ```
 {
@@ -21,35 +17,27 @@ Il faut une petite base de données gratuite chez Google (Firebase). Compte envi
     ".write": false,
     "compo": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && auth.token.email === 'ton-email@gmail.com'"
     }
   }
 }
 ```
 
-6. Ouvre l'onglet **Données** : l'adresse de ta base est écrite en haut, elle ressemble à
-   `https://itm2-gforce-default-rtdb.europe-west1.firebasedatabase.app`
-   Copie-la.
+Seul ce compte peut modifier la compo. Les autres peuvent seulement la lire.
 
-## 2. Te connecter comme entraîneur
+## Se connecter comme entraîneur
 
 1. Ouvre l'application, touche **Partager**, puis **Synchronisation**.
-2. Colle l'adresse de la base.
-3. Choisis ton **code entraîneur** (4 caractères ou plus, par exemple `gforce26`). Retiens-le.
-4. Touche **Me connecter comme entraîneur**. Le badge passe à « EN DIRECT ».
+2. Entre ton e-mail et ton mot de passe, puis touche **Me connecter**.
+3. Le badge « EN DIRECT » apparaît. L'application garde ta connexion sur ce téléphone.
 
-## 3. Relier l'équipe
+## Pour les autres joueurs
 
-- Dans la même page, touche **Copier le lien d'équipe** et envoie ce lien sur WhatsApp.
-- Quand un joueur ouvre le lien, son téléphone se connecte tout seul en lecture. Il voit la compo changer en direct.
-- Pour que ça marche aussi dans l'application installée sur iPhone (qui garde ses réglages à part), le plus simple est de mettre l'adresse de la base directement dans `index.html` : cherche la ligne `var DEFAULT_DB='';`, écris l'adresse entre les guillemets, enregistre sur GitHub, et augmente le numéro de version dans `sw.js`. Tous les téléphones se connectent alors seuls en lecture. Ou envoie-moi l'adresse et je te refais le zip avec l'adresse déjà dedans.
-
-## Si tu changes de téléphone ou si quelqu'un d'autre doit modifier
-
-Sur le nouveau téléphone : **Partager > Synchronisation**, colle l'adresse, entre ton code, **Me connecter comme entraîneur**. Toute personne qui connaît le code peut modifier.
+Ils ouvrent simplement le lien de l'application : ils voient la compo en direct, sans compte. Tu peux aussi leur envoyer le lien d'équipe depuis la même page.
 
 ## Bon à savoir
 
-- La compo est copiée dans chaque téléphone : sans internet, on voit la dernière version reçue.
-- Sécurité : l'application n'offre la modification qu'avec le code. Mais les règles ci-dessus laissent techniquement la base ouverte à quiconque connaît son adresse. Ne publie pas l'adresse en dehors de l'équipe. Si quelqu'un abîme la compo, touche **Renvoyer ma compo** pour la rétablir.
-- Le plan gratuit de Firebase est très largement suffisant pour une équipe.
+- Sans internet, on voit la dernière version reçue.
+- Si l'application affiche « Écriture refusée », vérifie l'e-mail écrit dans les règles : il doit être identique à celui du compte, en minuscules.
+- Si quelqu'un d'autre doit modifier, crée-lui un compte dans Authentication et ajoute son e-mail dans les règles avec `||` :
+  `auth.token.email === 'a@gmail.com' || auth.token.email === 'b@gmail.com'`
